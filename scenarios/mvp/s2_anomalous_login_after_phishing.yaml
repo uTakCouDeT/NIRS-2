@@ -1,0 +1,180 @@
+schema_version: "1.0"
+id: "S2_anomalous_login_after_phishing"
+title: "Anomalous login after phishing"
+description: "Account-centric incident with phishing followed by anomalous login to a workstation."
+metadata:
+  tags:
+    - "credential_compromise"
+    - "phishing"
+    - "anomalous_login"
+    - "account_response"
+  difficulty: "low"
+  notes:
+    - "Expected later solver behavior: prefer account-focused and investigative actions before aggressive host containment."
+  scenario_settings:
+    policy_profile: "balanced"
+    safety_profile: "default_enterprise"
+graph:
+  nodes:
+    - id: "acct-ivanov"
+      type: "account"
+      display_name: "Ivanov user account"
+      criticality: "medium"
+      business_value: 0.35
+      attributes:
+        privilege_level: "user"
+        mfa_enabled: true
+      tags:
+        - "user_account"
+    - id: "host-ws-17"
+      type: "host"
+      display_name: "Workstation 17"
+      criticality: "medium"
+      business_value: 0.40
+      attributes:
+        role: "workstation"
+        segment_id: "seg-user"
+      tags:
+        - "workstation"
+    - id: "seg-user"
+      type: "segment"
+      display_name: "User segment"
+      criticality: "medium"
+      business_value: 0.30
+      attributes:
+        zone_type: "user"
+      tags:
+        - "user_network"
+  edges:
+    - id: "edge-acct-ivanov-to-host-ws-17"
+      source: "acct-ivanov"
+      target: "host-ws-17"
+      type: "account_logged_into_host"
+      confidence: 0.85
+      parameters:
+        base_detection_probability: 0.35
+    - id: "edge-host-ws-17-to-seg-user"
+      source: "host-ws-17"
+      target: "seg-user"
+      type: "host_belongs_to_segment"
+      confidence: 1.0
+initial_true_state:
+  time_step: 0
+  access:
+    acct-ivanov: 1
+    host-ws-17: 0
+    seg-user: 0
+  attacker:
+    type: "credential_thief"
+    goal: "maintain_access"
+    active: true
+  history:
+    completed_attacker_actions:
+      - "use_credentials"
+initial_belief:
+  time_step: 0
+  access_belief:
+    acct-ivanov:
+      no_access: 0.35
+      user: 0.55
+      privileged: 0.08
+      persistent: 0.02
+    host-ws-17:
+      no_access: 0.72
+      user: 0.22
+      privileged: 0.05
+      persistent: 0.01
+  attacker_type_belief:
+    credential_thief: 0.70
+    stealthy_intruder: 0.20
+    ransomware: 0.10
+  attacker_goal_belief:
+    maintain_access: 0.55
+    steal_credentials: 0.30
+    reach_critical_service: 0.15
+  edge_usage_belief:
+    edge-acct-ivanov-to-host-ws-17:
+      used_by_attacker_probability: 0.55
+initial_observations:
+  - id: "obs-s2-phishing-001"
+    time_step: 0
+    type: "phishing_reported"
+    source: "mail_gateway"
+    confidence: 0.70
+    related_nodes:
+      - "acct-ivanov"
+    attributes:
+      user_reported: true
+  - id: "obs-s2-anomalous-login-001"
+    time_step: 0
+    type: "anomalous_login"
+    source: "siem"
+    confidence: 0.82
+    related_nodes:
+      - "acct-ivanov"
+      - "host-ws-17"
+    related_edges:
+      - "edge-acct-ivanov-to-host-ws-17"
+    attributes:
+      login_context: "unexpected_location"
+action_catalogs:
+  defender:
+    - id: "def-increase-monitoring"
+      name: "Increase monitoring"
+      target_type: "host"
+      costs:
+        resource_cost: 0.5
+        operational_cost: 0.1
+        downtime_cost: 0.0
+        evidence_loss_risk: 0.0
+    - id: "def-terminate-sessions"
+      name: "Terminate account sessions"
+      target_type: "account"
+      costs:
+        resource_cost: 1.0
+        operational_cost: 0.2
+        downtime_cost: 0.1
+        evidence_loss_risk: 0.0
+    - id: "def-reset-password"
+      name: "Reset password"
+      target_type: "account"
+      costs:
+        resource_cost: 1.0
+        operational_cost: 0.3
+        downtime_cost: 0.2
+        evidence_loss_risk: 0.0
+    - id: "def-collect-artifacts"
+      name: "Collect host artifacts"
+      target_type: "host"
+      costs:
+        resource_cost: 1.5
+        operational_cost: 0.2
+        downtime_cost: 0.0
+        evidence_loss_risk: 0.0
+  attacker:
+    - id: "atk-use-credentials"
+      name: "Use credentials"
+      target_type: "host"
+      costs:
+        resource_cost: 0.5
+      parameters:
+        success_probability: 0.55
+    - id: "atk-stay-hidden"
+      name: "Stay hidden"
+      target_type: "host"
+      costs:
+        resource_cost: 0.2
+      parameters:
+        detection_probability: 0.15
+budgets:
+  defender_budget_per_epoch: 4.0
+  attacker_budget_per_epoch: 2.0
+terminal_conditions:
+  attacker_success:
+    - "persistent_access_established"
+  defender_success:
+    - "account_compromise_probability_reduced"
+expected_behavior:
+  qualitative:
+    - "Prefer account containment, monitoring and artifact collection."
+    - "Avoid aggressive host isolation unless stronger evidence appears."

@@ -1,0 +1,55 @@
+schema_version: "1.0"
+id: "example_minimal_valid"
+title: "Minimal valid scenario"
+description: "Small scenario used to verify scenario loading and structural validation."
+metadata:
+  tags:
+    - "example"
+  difficulty: "low"
+graph:
+  nodes:
+    - id: "acct-ivanov"
+      type: "account"
+      display_name: "Ivanov account"
+      criticality: "medium"
+      business_value: 0.3
+    - id: "host-ws-17"
+      type: "host"
+      display_name: "Workstation 17"
+      criticality: "medium"
+      business_value: 0.35
+  edges:
+    - id: "edge-acct-ivanov-to-host-ws-17"
+      source: "acct-ivanov"
+      target: "host-ws-17"
+      type: "account_logged_into_host"
+      confidence: 0.8
+initial_belief:
+  time_step: 0
+  access_belief:
+    acct-ivanov:
+      no_access: 0.50
+      user: 0.45
+      privileged: 0.04
+      persistent: 0.01
+  attacker_type_belief:
+    credential_thief: 1.0
+  attacker_goal_belief:
+    maintain_access: 1.0
+initial_observations:
+  - id: "obs-anomalous-login-001"
+    time_step: 0
+    type: "anomalous_login"
+    source: "siem"
+    confidence: 0.82
+    related_nodes:
+      - "acct-ivanov"
+    related_edges:
+      - "edge-acct-ivanov-to-host-ws-17"
+action_catalogs:
+  defender: []
+  attacker: []
+terminal_conditions: {}
+expected_behavior:
+  qualitative:
+    - "Loader should parse and structurally validate this scenario."

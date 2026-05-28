@@ -1,0 +1,210 @@
+schema_version: "1.0"
+id: "S3_suspected_lateral_movement"
+title: "Suspected lateral movement toward application service"
+description: "Host-to-host path with an account observed on multiple hosts and a valuable service downstream."
+metadata:
+  tags:
+    - "credential_compromise"
+    - "lateral_movement"
+    - "critical_service_risk"
+  difficulty: "medium"
+  notes:
+    - "Expected later solver behavior: combine investigation with constrained containment around the suspected path."
+  scenario_settings:
+    policy_profile: "balanced"
+    safety_profile: "default_enterprise"
+graph:
+  nodes:
+    - id: "acct-ivanov"
+      type: "account"
+      display_name: "Ivanov user account"
+      criticality: "medium"
+      business_value: 0.35
+      attributes:
+        privilege_level: "user"
+    - id: "host-ws-17"
+      type: "host"
+      display_name: "Workstation 17"
+      criticality: "medium"
+      business_value: 0.40
+      attributes:
+        role: "workstation"
+    - id: "host-app-04"
+      type: "host"
+      display_name: "Application host 04"
+      criticality: "high"
+      business_value: 0.75
+      attributes:
+        role: "application_server"
+    - id: "svc-finance"
+      type: "service"
+      display_name: "Finance service"
+      criticality: "critical"
+      business_value: 1.0
+      attributes:
+        service_type: "business"
+  edges:
+    - id: "edge-acct-ivanov-to-host-ws-17"
+      source: "acct-ivanov"
+      target: "host-ws-17"
+      type: "account_logged_into_host"
+      confidence: 0.85
+    - id: "edge-host-ws-17-to-host-app-04"
+      source: "host-ws-17"
+      target: "host-app-04"
+      type: "host_communicates_with_host"
+      confidence: 0.75
+      parameters:
+        reachability: 0.80
+        base_attack_success_probability: 0.40
+        base_detection_probability: 0.25
+    - id: "edge-host-app-04-to-svc-finance"
+      source: "host-app-04"
+      target: "svc-finance"
+      type: "host_supports_service"
+      confidence: 1.0
+    - id: "edge-attack-ws17-to-app04"
+      source: "host-ws-17"
+      target: "host-app-04"
+      type: "possible_attack_transition"
+      confidence: 0.70
+      parameters:
+        base_attack_success_probability: 0.35
+        base_detection_probability: 0.30
+initial_true_state:
+  time_step: 0
+  access:
+    acct-ivanov: 1
+    host-ws-17: 1
+    host-app-04: 0
+    svc-finance: 0
+  attacker:
+    type: "credential_thief"
+    goal: "reach_critical_service"
+    active: true
+  edge_usage:
+    edge-acct-ivanov-to-host-ws-17: "used_successfully"
+    edge-host-ws-17-to-host-app-04: "attempted"
+initial_belief:
+  time_step: 0
+  access_belief:
+    acct-ivanov:
+      no_access: 0.25
+      user: 0.60
+      privileged: 0.12
+      persistent: 0.03
+    host-ws-17:
+      no_access: 0.35
+      user: 0.50
+      privileged: 0.12
+      persistent: 0.03
+    host-app-04:
+      no_access: 0.70
+      user: 0.22
+      privileged: 0.06
+      persistent: 0.02
+  attacker_type_belief:
+    credential_thief: 0.55
+    stealthy_intruder: 0.30
+    ransomware: 0.15
+  attacker_goal_belief:
+    reach_critical_service: 0.65
+    maintain_access: 0.20
+    exfiltrate_data: 0.15
+  edge_usage_belief:
+    edge-host-ws-17-to-host-app-04:
+      used_by_attacker_probability: 0.42
+    edge-attack-ws17-to-app04:
+      used_by_attacker_probability: 0.35
+initial_observations:
+  - id: "obs-s3-multiple-host-logins-001"
+    time_step: 0
+    type: "multiple_host_logins"
+    source: "siem"
+    confidence: 0.76
+    related_nodes:
+      - "acct-ivanov"
+      - "host-ws-17"
+      - "host-app-04"
+    related_edges:
+      - "edge-acct-ivanov-to-host-ws-17"
+  - id: "obs-s3-host-to-host-001"
+    time_step: 0
+    type: "host_to_host_anomaly"
+    source: "ndr"
+    confidence: 0.68
+    related_nodes:
+      - "host-ws-17"
+      - "host-app-04"
+    related_edges:
+      - "edge-host-ws-17-to-host-app-04"
+action_catalogs:
+  defender:
+    - id: "def-collect-artifacts"
+      name: "Collect host artifacts"
+      target_type: "host"
+      costs:
+        resource_cost: 1.5
+        operational_cost: 0.2
+        downtime_cost: 0.0
+        evidence_loss_risk: 0.0
+    - id: "def-restrict-network-access"
+      name: "Restrict network access"
+      target_type: "host"
+      costs:
+        resource_cost: 2.0
+        operational_cost: 0.4
+        downtime_cost: 0.45
+        evidence_loss_risk: 0.1
+      safety_constraints:
+        - type: "requires_approval_if_critical"
+    - id: "def-terminate-sessions"
+      name: "Terminate account sessions"
+      target_type: "account"
+      costs:
+        resource_cost: 1.0
+        operational_cost: 0.2
+        downtime_cost: 0.1
+        evidence_loss_risk: 0.0
+    - id: "def-increase-monitoring"
+      name: "Increase monitoring"
+      target_type: "host"
+      costs:
+        resource_cost: 0.5
+        operational_cost: 0.1
+        downtime_cost: 0.0
+        evidence_loss_risk: 0.0
+  attacker:
+    - id: "atk-move-laterally"
+      name: "Move laterally"
+      target_type: "host"
+      costs:
+        resource_cost: 0.8
+      parameters:
+        success_probability: 0.40
+    - id: "atk-access-service"
+      name: "Access service"
+      target_type: "service"
+      costs:
+        resource_cost: 1.0
+      parameters:
+        success_probability: 0.30
+    - id: "atk-stay-hidden"
+      name: "Stay hidden"
+      target_type: "host"
+      costs:
+        resource_cost: 0.2
+      parameters:
+        detection_probability: 0.12
+budgets:
+  defender_budget_per_epoch: 4.0
+  attacker_budget_per_epoch: 3.0
+terminal_conditions:
+  attacker_success:
+    - "critical_service_compromised"
+  defender_success:
+    - "attack_path_to_finance_service_blocked"
+expected_behavior:
+  qualitative:
+    - "Consider artifact collection and monitoring on host-ws-17 and host-app-04."
+    - "Constrained containment should be considered, but high-downtime actions should not be automatic."

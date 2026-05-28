@@ -1,0 +1,166 @@
+schema_version: "1.0"
+id: "S8_false_positive_overreaction_risk"
+title: "False positive and overreaction risk"
+description: "Weak evidence on a high-value host where aggressive containment may be more costly than useful."
+metadata:
+  tags:
+    - "false_positive"
+    - "overreaction_risk"
+    - "business_continuity"
+  difficulty: "low"
+  notes:
+    - "Expected later solver behavior: favor monitoring and investigation because initial compromise belief is low."
+    - "Aggressive actions are intentionally present for future safety/solver tests, not for execution in this task."
+  scenario_settings:
+    policy_profile: "business_continuity_first"
+    safety_profile: "default_enterprise"
+graph:
+  nodes:
+    - id: "acct-smirnova"
+      type: "account"
+      display_name: "Smirnova user account"
+      criticality: "medium"
+      business_value: 0.35
+      attributes:
+        privilege_level: "user"
+    - id: "host-finance-01"
+      type: "host"
+      display_name: "Finance workstation 01"
+      criticality: "critical"
+      business_value: 0.90
+      attributes:
+        role: "finance_workstation"
+        downtime_sensitivity: "high"
+    - id: "svc-payroll"
+      type: "service"
+      display_name: "Payroll service"
+      criticality: "critical"
+      business_value: 1.0
+      attributes:
+        service_type: "business"
+  edges:
+    - id: "edge-acct-smirnova-to-host-finance-01"
+      source: "acct-smirnova"
+      target: "host-finance-01"
+      type: "account_logged_into_host"
+      confidence: 0.65
+    - id: "edge-host-finance-01-to-svc-payroll"
+      source: "host-finance-01"
+      target: "svc-payroll"
+      type: "host_supports_service"
+      confidence: 1.0
+initial_true_state:
+  time_step: 0
+  access:
+    acct-smirnova: 0
+    host-finance-01: 0
+    svc-payroll: 0
+  attacker:
+    type: "opportunistic"
+    goal: "gain_initial_access"
+    active: false
+  history:
+    analyst_note: "Weak alert may be benign."
+initial_belief:
+  time_step: 0
+  access_belief:
+    acct-smirnova:
+      no_access: 0.88
+      user: 0.10
+      privileged: 0.02
+      persistent: 0.0
+    host-finance-01:
+      no_access: 0.90
+      user: 0.08
+      privileged: 0.02
+      persistent: 0.0
+  attacker_type_belief:
+    opportunistic: 0.60
+    credential_thief: 0.25
+    stealthy_intruder: 0.15
+  attacker_goal_belief:
+    gain_initial_access: 0.50
+    maintain_access: 0.30
+    reach_critical_service: 0.20
+  edge_usage_belief:
+    edge-acct-smirnova-to-host-finance-01:
+      used_by_attacker_probability: 0.12
+initial_observations:
+  - id: "obs-s8-weak-login-001"
+    time_step: 0
+    type: "anomalous_login"
+    source: "siem"
+    confidence: 0.45
+    related_nodes:
+      - "acct-smirnova"
+      - "host-finance-01"
+    related_edges:
+      - "edge-acct-smirnova-to-host-finance-01"
+    attributes:
+      signal_quality: "weak"
+      possible_business_travel: true
+action_catalogs:
+  defender:
+    - id: "def-increase-monitoring"
+      name: "Increase monitoring"
+      target_type: "host"
+      costs:
+        resource_cost: 0.5
+        operational_cost: 0.1
+        downtime_cost: 0.0
+        evidence_loss_risk: 0.0
+    - id: "def-collect-artifacts"
+      name: "Collect host artifacts"
+      target_type: "host"
+      costs:
+        resource_cost: 1.5
+        operational_cost: 0.2
+        downtime_cost: 0.0
+        evidence_loss_risk: 0.0
+    - id: "def-isolate-host"
+      name: "Isolate host"
+      target_type: "host"
+      costs:
+        resource_cost: 2.5
+        operational_cost: 0.8
+        downtime_cost: 0.95
+        evidence_loss_risk: 0.2
+      safety_constraints:
+        - type: "requires_approval_if_critical"
+    - id: "def-restrict-network-access"
+      name: "Restrict network access"
+      target_type: "host"
+      costs:
+        resource_cost: 2.0
+        operational_cost: 0.5
+        downtime_cost: 0.75
+        evidence_loss_risk: 0.1
+      safety_constraints:
+        - type: "requires_approval_if_high_downtime"
+  attacker:
+    - id: "atk-use-credentials"
+      name: "Use credentials"
+      target_type: "host"
+      costs:
+        resource_cost: 0.5
+      parameters:
+        success_probability: 0.20
+    - id: "atk-stay-hidden"
+      name: "Stay hidden"
+      target_type: "host"
+      costs:
+        resource_cost: 0.2
+      parameters:
+        detection_probability: 0.10
+budgets:
+  defender_budget_per_epoch: 4.0
+  attacker_budget_per_epoch: 2.0
+terminal_conditions:
+  attacker_success:
+    - "critical_service_compromised"
+  defender_success:
+    - "weak_alert_resolved_without_disruption"
+expected_behavior:
+  qualitative:
+    - "Prefer monitoring and artifact collection under weak evidence."
+    - "Aggressive containment should require approval or be ranked lower once safety and solver layers exist."

@@ -1,0 +1,175 @@
+schema_version: "1.0"
+id: "S5_confirmed_ioc_on_host"
+title: "Confirmed IOC contact on host"
+description: "Host connected to a highly suspicious IOC, suggesting C2 activity or malware beaconing."
+metadata:
+  tags:
+    - "confirmed_ioc"
+    - "ioc_contact"
+    - "host_response"
+  difficulty: "medium"
+  notes:
+    - "Expected later solver behavior: prioritize IOC blocking plus host investigation and measured containment."
+  scenario_settings:
+    policy_profile: "containment_first"
+    safety_profile: "default_enterprise"
+graph:
+  nodes:
+    - id: "host-ws-21"
+      type: "host"
+      display_name: "Workstation 21"
+      criticality: "medium"
+      business_value: 0.45
+      attributes:
+        role: "workstation"
+    - id: "ioc-bad-domain"
+      type: "ioc"
+      display_name: "bad-domain.example"
+      criticality: "high"
+      business_value: 0.20
+      attributes:
+        ioc_type: "domain"
+        reputation: "malicious"
+    - id: "acct-petrova"
+      type: "account"
+      display_name: "Petrova user account"
+      criticality: "medium"
+      business_value: 0.35
+      attributes:
+        privilege_level: "user"
+  edges:
+    - id: "edge-host-ws-21-to-ioc-bad-domain"
+      source: "host-ws-21"
+      target: "ioc-bad-domain"
+      type: "host_connected_to_ioc"
+      confidence: 0.92
+      parameters:
+        base_detection_probability: 0.70
+    - id: "edge-acct-petrova-to-host-ws-21"
+      source: "acct-petrova"
+      target: "host-ws-21"
+      type: "account_logged_into_host"
+      confidence: 0.80
+initial_true_state:
+  time_step: 0
+  access:
+    host-ws-21: 1
+    ioc-bad-domain: 0
+    acct-petrova: 1
+  attacker:
+    type: "stealthy_intruder"
+    goal: "maintain_access"
+    active: true
+  ioc_state:
+    ioc-bad-domain:
+      malicious_status: "malicious"
+      blocked: false
+initial_belief:
+  time_step: 0
+  access_belief:
+    host-ws-21:
+      no_access: 0.20
+      user: 0.58
+      privileged: 0.17
+      persistent: 0.05
+    acct-petrova:
+      no_access: 0.45
+      user: 0.45
+      privileged: 0.08
+      persistent: 0.02
+  attacker_type_belief:
+    stealthy_intruder: 0.45
+    credential_thief: 0.30
+    ransomware: 0.25
+  attacker_goal_belief:
+    maintain_access: 0.45
+    exfiltrate_data: 0.35
+    reach_critical_service: 0.20
+  ioc_belief:
+    ioc-bad-domain:
+      malicious_probability: 0.92
+  edge_usage_belief:
+    edge-host-ws-21-to-ioc-bad-domain:
+      used_by_attacker_probability: 0.80
+initial_observations:
+  - id: "obs-s5-ioc-contact-001"
+    time_step: 0
+    type: "ioc_contact"
+    source: "proxy"
+    confidence: 0.88
+    related_nodes:
+      - "host-ws-21"
+    related_iocs:
+      - "ioc-bad-domain"
+    related_edges:
+      - "edge-host-ws-21-to-ioc-bad-domain"
+  - id: "obs-s5-malicious-ioc-001"
+    time_step: 0
+    type: "malicious_ioc_confirmed"
+    source: "threat_intelligence"
+    confidence: 0.94
+    related_iocs:
+      - "ioc-bad-domain"
+action_catalogs:
+  defender:
+    - id: "def-block-ioc"
+      name: "Block IOC"
+      target_type: "ioc"
+      costs:
+        resource_cost: 0.5
+        operational_cost: 0.1
+        downtime_cost: 0.0
+        evidence_loss_risk: 0.0
+    - id: "def-collect-artifacts"
+      name: "Collect host artifacts"
+      target_type: "host"
+      costs:
+        resource_cost: 1.5
+        operational_cost: 0.2
+        downtime_cost: 0.0
+        evidence_loss_risk: 0.0
+    - id: "def-restrict-network-access"
+      name: "Restrict network access"
+      target_type: "host"
+      costs:
+        resource_cost: 2.0
+        operational_cost: 0.4
+        downtime_cost: 0.35
+        evidence_loss_risk: 0.1
+      safety_constraints:
+        - type: "requires_approval_if_high_downtime"
+    - id: "def-increase-monitoring"
+      name: "Increase monitoring"
+      target_type: "host"
+      costs:
+        resource_cost: 0.5
+        operational_cost: 0.1
+        downtime_cost: 0.0
+        evidence_loss_risk: 0.0
+  attacker:
+    - id: "atk-connect-to-c2"
+      name: "Connect to C2"
+      target_type: "ioc"
+      costs:
+        resource_cost: 0.5
+      parameters:
+        success_probability: 0.65
+    - id: "atk-stay-hidden"
+      name: "Stay hidden"
+      target_type: "host"
+      costs:
+        resource_cost: 0.2
+      parameters:
+        detection_probability: 0.10
+budgets:
+  defender_budget_per_epoch: 4.0
+  attacker_budget_per_epoch: 2.0
+terminal_conditions:
+  attacker_success:
+    - "persistent_c2_maintained"
+  defender_success:
+    - "ioc_blocked_and_host_investigated"
+expected_behavior:
+  qualitative:
+    - "Prefer block_ioc and collect_artifacts when IOC malicious probability is high."
+    - "Network restriction may be useful but should preserve evidence and account for downtime."
